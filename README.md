@@ -5,18 +5,21 @@ A robust Flutter package for peer-to-peer (P2P) voice communication over local W
 ## ✨ Features
 
 - **Zero-Configuration**: Automatic device discovery using mDNS (Bonsoir).
-- **Stable Connection**: Uses the *IP-in-Attributes* method to avoid name resolution failures on unstable networks.
-- **Low-Latency Audio**: UDP transmission using PCM 16-bit at 16kHz for maximum fidelity and stability.
-- **Push-to-Talk (PTT)**: Simple API to start and stop audio transmission.
+- **Direct & Group Channels**: Connect directly via IP/port (`connectToAddress`) or broadcast to multiple peers simultaneously (`connectToTargets`) without relying solely on mDNS.
+- **Real Half-Duplex Radio**: Built-in `WalkieTalkieState` (`uninitialized`, `idle`, `transmitting`, `receiving`, `muted`) with `stateStream`, echo prevention, mute toggle (`setMuted`), and 30s safety timeout.
+- **Roger Beep**: Synthetic in-memory PCM PTT start beep and double Roger Beep (`PcmToneGenerator`), configurable via `enableRogerBeep`.
+- **Stable UDP Streaming**: Automatic PCM chunking (`maxChunkBytes = 1024`), sender metadata (`WalkieTalkieAudioPacket`), loopback filtering, and ephemeral port fallback.
+- **Cross-Platform Audio**: Native Windows PCM streaming via Win32 `waveOut` (`WindowsPcmPlayer`) plus Android/iOS playback via `flutter_pcm_sound` and `AudioSession` speakerphone routing.
 - **Modern Support**: Compatible with Android 13+ and 14 permissions.
 
 ## 🛠 Technical Details
 
-- **Network Protocol**: UDP (User Datagram Protocol) on port 4545 (configurable).
-- **Discovery**: `_wtalkie._udp` protocol via mDNS.
-- **Audio Pipeline**: 
-  - Recording: `record` (PCM 16-bit).
-  - Playback: `flutter_sound` (PCM Stream).
+- **Network Protocol**: UDP (User Datagram Protocol) on port 4545 (configurable, with ephemeral fallback).
+- **Discovery**: `_wtalkie._udp` protocol via mDNS (with `ip`, `user_id`, and custom attributes).
+- **Audio Pipeline (PCM 16-bit, 16kHz, mono)**:
+  - Recording: `record`.
+  - Playback (Android/iOS): `flutter_pcm_sound` with `audio_session`.
+  - Playback (Windows): native `winmm.dll` `waveOut*` (`WindowsPcmPlayer`).
 
 ## 🚀 Getting Started
 
@@ -59,25 +62,43 @@ final walkieTalkie = WalkieTalkie();
 
 void setup() async {
   // Request permissions before starting (use permission_handler)
-  await walkieTalkie.init(deviceName: "Radio-Alpha");
-  
+  await walkieTalkie.init(
+    deviceName: "Radio-Alpha",
+    userId: "user_1",
+    enableRogerBeep: true,
+  );
+
+  // Listen to half-duplex state changes
+  walkieTalkie.stateStream.listen((state) {
+    print("Radio state: $state");
+  });
+
   // 2. Start searching for other devices
   walkieTalkie.startSearching();
-  
+
   // 3. Listen to the list of discovered devices
   walkieTalkie.discoveredDevices.listen((devices) {
     print("Found ${devices.length} active radios");
   });
 }
 
-// 4. Connect to a device and talk!
+// 4. Connect to a peer (via discovery or directly by IP/port) and talk!
 void onTalkPressed(WalkieTalkieDevice peer) async {
   walkieTalkie.connectToDevice(peer);
+  // Or direct connection:
+  // walkieTalkie.connectToAddress(ip: '192.168.0.20', port: 4545);
+  // Or group broadcast:
+  // walkieTalkie.connectToTargets(peers);
   await walkieTalkie.startTalking();
 }
 
 void onTalkReleased() async {
   await walkieTalkie.stopTalking();
+}
+
+// Optional mute control
+void onToggleMute(bool muted) async {
+  await walkieTalkie.setMuted(muted);
 }
 ```
 
@@ -87,9 +108,10 @@ void onTalkReleased() async {
   - Check if both are on the **same Wi-Fi**.
   - Some routers have "AP Isolation" enabled, which prevents communication between devices.
   - Ensure "Nearby Devices" permission (Android 13+) has been granted.
+  - If multicast/mDNS is restricted, use `connectToAddress(ip, port)` directly.
 - **Audio is silent?**
   - Use **Loopback** mode (connecting to IP `127.0.0.1`) to test your own audio hardware.
-  - Check if the device's media volume is turned up.
+  - Check if the device's media volume is turned up and `isMuted` is `false`.
 
 ## 📄 License
 

@@ -1,13 +1,13 @@
 name: flutter_local_walkie_talkie
 description: A Flutter package for local Wi-Fi peer-to-peer (P2P) voice communication using UDP and mDNS.
-version: 1.0.0
+version: 1.1.0
 homepage: https://github.com/cristianpaulo4/flutter_local_walkie_talkie
 repository: https://github.com/cristianpaulo4/flutter_local_walkie_talkie
 issue_tracker: https://github.com/cristianpaulo4/flutter_local_walkie_talkie/issues
 
 
 environment:
-  sdk: ^3.11.4
+  sdk: ">=3.10.0 <4.0.0"
   flutter: ">=1.17.0"
 
 dependencies:
@@ -15,10 +15,11 @@ dependencies:
     sdk: flutter
   bonsoir: ^6.0.0
   record: ^6.1.1
-  flutter_sound: ^9.30.0
+  flutter_pcm_sound: ^3.3.3
   network_info_plus: ^6.0.0
   permission_handler: ^11.3.1
   audio_session: ^0.1.25
+  ffi: ^2.1.3
 
 topics:
   - communication

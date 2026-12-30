@@ -12,12 +12,38 @@ class WalkieTalkieDevice {
   /// The port on which the device is listening for audio data.
   final int port;
 
-  WalkieTalkieDevice({
+  /// Optional application user identifier linked to this device.
+  final String? userId;
+
+  /// Optional metadata attributes announced via mDNS or signaling.
+  final Map<String, String> attributes;
+
+  const WalkieTalkieDevice({
     required this.id,
     required this.name,
     required this.ip,
     required this.port,
+    this.userId,
+    this.attributes = const {},
   });
+
+  WalkieTalkieDevice copyWith({
+    String? id,
+    String? name,
+    String? ip,
+    int? port,
+    String? userId,
+    Map<String, String>? attributes,
+  }) {
+    return WalkieTalkieDevice(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      ip: ip ?? this.ip,
+      port: port ?? this.port,
+      userId: userId ?? this.userId,
+      attributes: attributes ?? this.attributes,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -30,5 +56,6 @@ class WalkieTalkieDevice {
   int get hashCode => id.hashCode;
 
   @override
-  String toString() => 'Device(name: $name, ip: $ip, port: $port)';
+  String toString() =>
+      'Device(id: $id, name: $name, userId: $userId, ip: $ip, port: $port)';
 }
