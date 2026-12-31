@@ -40,6 +40,7 @@ class WalkieTalkie {
   bool _isRecording = false;
   bool _isMuted = false;
   bool _enableRogerBeep = true;
+  bool _enableBackgroundAudio = true;
   Duration _maxTransmissionDuration = const Duration(seconds: 30);
   int _localPort = 4545;
   String? _localIp;
@@ -48,6 +49,7 @@ class WalkieTalkie {
   StreamSubscription<WalkieTalkieAudioPacket>? _packetSubscription;
   Timer? _receivingIdleTimer;
   Timer? _maxTxTimer;
+  Timer? _iosBgKeepAliveTimer;
 
   WalkieTalkieState get state => _state;
   Stream<WalkieTalkieState> get stateStream => _stateController.stream;
@@ -128,11 +130,13 @@ class WalkieTalkie {
     int port = 4545,
     bool enableMdns = true,
     bool enableRogerBeep = true,
+    bool enableBackgroundAudio = true,
     Duration maxTransmissionDuration = const Duration(seconds: 30),
   }) async {
     if (_isInitialized) return;
 
     _enableRogerBeep = enableRogerBeep;
+    _enableBackgroundAudio = enableBackgroundAudio;
     _maxTransmissionDuration = maxTransmissionDuration;
     _localIp = await resolveLocalIp();
     _localPort = await _socket.init(port, localIp: _localIp);
@@ -171,12 +175,15 @@ class WalkieTalkie {
 
     try {
       final session = await AudioSession.instance;
+      final iosOptions = AVAudioSessionCategoryOptions.defaultToSpeaker |
+          AVAudioSessionCategoryOptions.allowBluetooth |
+          (_enableBackgroundAudio
+              ? AVAudioSessionCategoryOptions.mixWithOthers
+              : AVAudioSessionCategoryOptions.none);
       await session.configure(
         AudioSessionConfiguration(
           avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
-          avAudioSessionCategoryOptions:
-              AVAudioSessionCategoryOptions.defaultToSpeaker |
-              AVAudioSessionCategoryOptions.allowBluetooth,
+          avAudioSessionCategoryOptions: iosOptions,
           avAudioSessionMode: AVAudioSessionMode.voiceChat,
           avAudioSessionRouteSharingPolicy:
               AVAudioSessionRouteSharingPolicy.defaultPolicy,
@@ -200,11 +207,45 @@ class WalkieTalkie {
         sampleRate: 16000,
         channelCount: 1,
         iosAudioCategory: IosAudioCategory.playAndRecord,
+        iosAllowBackgroundAudio: _enableBackgroundAudio,
       );
       await FlutterPcmSound.setFeedThreshold(0);
       _mobilePlayerReady = true;
+
+      if (!kIsWeb && Platform.isIOS && _enableBackgroundAudio) {
+        _iosBgKeepAliveTimer?.cancel();
+        final silentFrame = Uint8List(320); // 10ms de silêncio em PCM 16kHz mono
+        _iosBgKeepAliveTimer = Timer.periodic(
+          const Duration(seconds: 2),
+          (_) {
+            if (_isInitialized &&
+                _mobilePlayerReady &&
+                !_isRecording &&
+                !_isMuted &&
+                _state == WalkieTalkieState.idle) {
+              _feedPlayer(silentFrame);
+            }
+          },
+        );
+      }
     } catch (e) {
       debugPrint('[WalkieTalkie] Erro iniciando player mobile: $e');
+    }
+  }
+
+  /// Garante que a sessão de áudio móvel esteja ativa antes de reproduzir
+  /// áudio entrante vindo de segundo plano.
+  Future<void> ensureAudioSessionActive() async {
+    if (kIsWeb ||
+        Platform.environment.containsKey('FLUTTER_TEST') ||
+        (!Platform.isAndroid && !Platform.isIOS)) {
+      return;
+    }
+    try {
+      final session = await AudioSession.instance;
+      await session.setActive(true);
+    } catch (e) {
+      debugPrint('[WalkieTalkie.ensureAudioSessionActive] $e');
     }
   }
 
@@ -389,6 +430,8 @@ class WalkieTalkie {
     _receivingIdleTimer = null;
     _maxTxTimer?.cancel();
     _maxTxTimer = null;
+    _iosBgKeepAliveTimer?.cancel();
+    _iosBgKeepAliveTimer = null;
 
     if (!_isInitialized) {
       if (!_stateController.isClosed) {

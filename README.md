@@ -8,6 +8,7 @@ A robust Flutter package for peer-to-peer (P2P) voice communication over local W
 - **Direct & Group Channels**: Connect directly via IP/port (`connectToAddress`) or broadcast to multiple peers simultaneously (`connectToTargets`) without relying solely on mDNS.
 - **Real Half-Duplex Radio**: Built-in `WalkieTalkieState` (`uninitialized`, `idle`, `transmitting`, `receiving`, `muted`) with `stateStream`, echo prevention, mute toggle (`setMuted`), and 30s safety timeout.
 - **Roger Beep**: Synthetic in-memory PCM PTT start beep and double Roger Beep (`PcmToneGenerator`), configurable via `enableRogerBeep`.
+- **Background Listening (Screen Off)**: `enableBackgroundAudio` option and `ensureAudioSessionActive()` helper to keep audio ready in the background on Android and iOS.
 - **Stable UDP Streaming**: Automatic PCM chunking (`maxChunkBytes = 1024`), sender metadata (`WalkieTalkieAudioPacket`), loopback filtering, and ephemeral port fallback.
 - **Cross-Platform Audio**: Native Windows PCM streaming via Win32 `waveOut` (`WindowsPcmPlayer`) plus Android/iOS playback via `flutter_pcm_sound` and `AudioSession` speakerphone routing.
 - **Modern Support**: Compatible with Android 13+ and 14 permissions.
@@ -50,6 +51,10 @@ Add keys for microphone and local network usage:
 <array>
     <string>_wtalkie._udp</string>
 </array>
+<key>UIBackgroundModes</key>
+<array>
+    <string>audio</string>
+</array>
 ```
 
 ### 2. Basic Usage
@@ -66,6 +71,7 @@ void setup() async {
     deviceName: "Radio-Alpha",
     userId: "user_1",
     enableRogerBeep: true,
+    enableBackgroundAudio: true,
   );
 
   // Listen to half-duplex state changes
@@ -101,6 +107,30 @@ void onToggleMute(bool muted) async {
   await walkieTalkie.setMuted(muted);
 }
 ```
+
+## 🌙 Background Listening (Screen Off)
+
+Use `enableBackgroundAudio: true` (enabled by default) in `init(...)` and call `ensureAudioSessionActive()` when an incoming transmission signal arrives while the app is backgrounded:
+
+```dart
+await walkieTalkie.init(
+  deviceName: "Radio-Alpha",
+  enableBackgroundAudio: true,
+);
+
+// Before playing incoming audio received in the background:
+await walkieTalkie.ensureAudioSessionActive();
+```
+
+### Android Recommendations
+To keep UDP sockets alive when the screen turns off on Android (Doze mode / battery saving), wrap your app with a native **Foreground Service** (`foregroundServiceType="mediaPlayback"`):
+- Permissions in `AndroidManifest.xml`: `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- Hold a `PowerManager.PARTIAL_WAKE_LOCK` and a `WifiManager.WifiLock` (`WIFI_MODE_FULL_LOW_LATENCY` on API 29+) while the service is running.
+- Display a quiet ongoing notification (`IMPORTANCE_LOW`) and prompt users to exempt the app from battery optimization.
+
+### iOS Setup
+- Declare `UIBackgroundModes` with `audio` in `ios/Runner/Info.plist`.
+- When `enableBackgroundAudio` is `true`, the package sets `iosAllowBackgroundAudio: true` on `FlutterPcmSound`, enables `AVAudioSessionCategoryOptions.mixWithOthers`, and feeds periodic silent PCM keep-alive frames (10ms every 2s while idle) so iOS keeps the `AVAudioSession` active while locked.
 
 ## 🔍 Troubleshooting
 

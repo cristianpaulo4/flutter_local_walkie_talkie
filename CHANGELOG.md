@@ -1,3 +1,9 @@
+## 1.2.0
+- Added `enableBackgroundAudio` parameter (defaults to `true`) to `WalkieTalkie.init(...)` to keep mobile audio listening active with the screen off:
+  - On iOS, enables `iosAllowBackgroundAudio` in `FlutterPcmSound`, adds `AVAudioSessionCategoryOptions.mixWithOthers`, and sends periodic silent PCM keep-alive frames (10ms every 2s while idle) to preserve the active `AVAudioSession`.
+- Added `ensureAudioSessionActive()` helper to reactivate the mobile `AudioSession` before playing incoming audio received in the background.
+- Updated `README.md` with iOS `UIBackgroundModes: audio` setup and Android background listening guidelines (Foreground Service, `WAKE_LOCK`, `WifiLock`, and battery optimization exemption).
+
 ## 1.1.0
 - Added half-duplex state machine (`WalkieTalkieState`: `uninitialized`, `idle`, `transmitting`, `receiving`, `muted`) with `stateStream`, echo/feedback prevention, and 30s safety transmission timeout.
 - Added native Windows PCM streaming playback via `winmm.dll` (`WindowsPcmPlayer`) and migrated mobile playback from `flutter_sound` to `flutter_pcm_sound` (fixing Windows CMake build incompatibility).
